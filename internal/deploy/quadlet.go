@@ -33,6 +33,7 @@ type quadletStack struct {
 	installDir string
 	env        []string
 	deps       []config.Dependency
+	secrets    []string // decrypted secrets' paths in the checkout
 	log        *slog.Logger
 }
 
@@ -41,6 +42,10 @@ func newQuadletStack(m *config.Manifest, workdir string, env []string, log *slog
 	if err != nil {
 		return nil, fmt.Errorf("resolve home dir for quadlet install: %w", err)
 	}
+	var secrets []string
+	for _, f := range m.Secrets.Files {
+		secrets = append(secrets, f.Destination)
+	}
 	return &quadletStack{
 		project:    m.Project,
 		workdir:    workdir,
@@ -48,6 +53,7 @@ func newQuadletStack(m *config.Manifest, workdir string, env []string, log *slog
 		installDir: filepath.Join(home, ".config", "containers", "systemd"),
 		env:        env,
 		deps:       m.Dependencies,
+		secrets:    secrets,
 		log:        log,
 	}, nil
 }
@@ -125,13 +131,7 @@ func (s *quadletStack) Deploy(ctx context.Context) error {
 	if _, err := execx.Run(ctx, "", s.env, "systemctl", "--user", "daemon-reload"); err != nil {
 		return err
 	}
-	for _, svc := range s.services(current) {
-		s.log.Info("restarting service", "unit", svc)
-		if _, err := execx.Run(ctx, "", s.env, "systemctl", "--user", "restart", svc); err != nil {
-			return fmt.Errorf("restart %s: %w", svc, err)
-		}
-	}
-	return nil
+	return s.restart(ctx, files)
 }
 
 // Stop halts every service this project's units generate (used before
@@ -212,25 +212,6 @@ func (s *quadletStack) unitFiles() ([]string, error) {
 	}
 	slices.Sort(files)
 	return files, nil
-}
-
-// services derives the systemd services to restart from unit file names,
-// dependencies marked start_first ahead of the rest.
-func (s *quadletStack) services(unitNames []string) []string {
-	var first, rest []string
-	for _, u := range unitNames {
-		svc := serviceFor(u)
-		if svc == "" {
-			continue
-		}
-		name := strings.TrimSuffix(u, filepath.Ext(u))
-		if s.isStartFirst(name) {
-			first = append(first, svc)
-		} else {
-			rest = append(rest, svc)
-		}
-	}
-	return append(first, rest...)
 }
 
 // serviceFor maps a quadlet file name to the service podman-systemd generates
