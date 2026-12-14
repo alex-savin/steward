@@ -290,9 +290,19 @@ dependencies:
 ```
 
 `name` must match the compose **service name**, or the quadlet **unit base name**
-(`database.container` → `database`). `type` is informational. Only
-`start_first: true` changes behavior: that service is started before the rest of
-the stack. Order among several `start_first` entries follows manifest order.
+(`database.container` → `database`). `type` is informational. `start_first: true`
+starts that service before the rest of the stack. Order among several
+`start_first` entries follows manifest order.
+
+A dependency is something the project needs but doesn't ship, so a deploy leaves
+it running when nothing it is built from has changed, as `docker compose up -d`
+does. On the quadlet stack, a dependency restarts when its own quadlet file, a
+shared quadlet file (`.network`, `.volume`, `.pod`, `.image`, `.build`) or a
+decrypted secret changed since it last started, or when it isn't running.
+Anything else it reads, such as a file it mounts from the checkout or an
+`EnvironmentFile=` on the host, doesn't restart it: change its unit (a new image
+tag, say) or restart it by hand. A service the project ships restarts on every
+deploy.
 
 ### `health_check`
 

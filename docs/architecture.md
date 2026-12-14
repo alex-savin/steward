@@ -189,7 +189,16 @@ autodetected: `docker compose`, then `docker-compose`, then `podman-compose`.
 `*.image` and `*.build` files from the repo's `quadlet.dir` into
 `~/.config/containers/systemd/`, runs `systemctl --user daemon-reload`, then
 `systemctl --user restart` for each generated service — `start_first`
-dependencies first.
+dependencies first. A dependency whose quadlet file, shared quadlet files
+(networks, volumes, pods, images, builds) and decrypted secrets are unchanged
+since it last started, and which is running, is left running; the fingerprint of
+what each dependency last started from is kept beside the ownership record
+(below). Restarting a service makes systemd restart the units that have
+`Requires=`, `BindsTo=` or `PartOf=` on it, and `systemctl restart` returns
+before those are done: after each restart the driver waits (up to three minutes)
+until systemd has no job queued for the project's services, and a service that
+has started again since the deploy began restarting is not restarted a second
+time.
 
 Service names follow Podman's generator: `foo.container` → `foo.service`,
 `bar.pod` → `bar-pod.service`, `baz.kube` → `baz.service`. Volume, network,
